@@ -199,7 +199,13 @@ public final class DtoValidator {
         if (dto.tableNumber <= 0) {
             messages.add("TableNumber (" + dto.tableNumber + ") must be greater than zero.");
         }
-        // Like the .NET original, Rounds is required: a null Rounds array throws.
+        if (dto.rounds == null) {
+            // Every check below reads the rounds. Without them there is nothing more to say about the table.
+            messages.add("Table '" + nz(dto.sectionLetters) + dto.tableNumber + "' has no Rounds: the property is missing. "
+                    + "A table without rounds must have an empty array.");
+            dto.validationMessages = messages.toArray(new String[0]);
+            return false;
+        }
         List<Integer> roundNumbers = new ArrayList<>();
         for (RoundDTO round : dto.rounds) {
             roundNumbers.add(round.roundNumber);
@@ -348,6 +354,11 @@ public final class DtoValidator {
             }
             dto.validationMessages = messages.toArray(new String[0]);
             return messages.isEmpty();
+        }
+        if (dto.tables == null) {
+            // An update is compared with the stored movement table by table: a missing array is not an empty one.
+            messages.add("Tables is missing. An update that is not a deletion must have its tables; "
+                    + "a section without tables must have an empty array.");
         }
         if (dto.scoringGroupNumber <= 0) {
             messages.add("ScoringGroupNumber (" + dto.scoringGroupNumber + ") must be greater than zero.");
@@ -623,12 +634,22 @@ public final class DtoValidator {
                         + String.join(", ", session.validationMessages));
             }
         }
-        Map<String, Integer> groupedSectionLetters = new LinkedHashMap<>();
+        // A session without scoring groups and a scoring group without sections have been reported by the
+        // session's own validation above. Here they must only not throw: that would replace those messages
+        // by an exception.
+        List<ScoringGroupDTO> allScoringGroups = new ArrayList<>();
         for (SessionDTO session : dto.sessions) {
-            for (ScoringGroupDTO scoringGroup : session.scoringGroups) {
-                for (SectionDTO section : scoringGroup.sections) {
-                    groupedSectionLetters.merge(section.letters, 1, Integer::sum);
-                }
+            if (session.scoringGroups != null) {
+                allScoringGroups.addAll(Arrays.asList(session.scoringGroups));
+            }
+        }
+        Map<String, Integer> groupedSectionLetters = new LinkedHashMap<>();
+        for (ScoringGroupDTO scoringGroup : allScoringGroups) {
+            if (scoringGroup.sections == null) {
+                continue;
+            }
+            for (SectionDTO section : scoringGroup.sections) {
+                groupedSectionLetters.merge(section.letters, 1, Integer::sum);
             }
         }
         for (Map.Entry<String, Integer> groupedSection : groupedSectionLetters.entrySet()) {
@@ -638,10 +659,8 @@ public final class DtoValidator {
             }
         }
         Map<Integer, Integer> groupedScoringGroupNumbers = new LinkedHashMap<>();
-        for (SessionDTO session : dto.sessions) {
-            for (ScoringGroupDTO scoringGroup : session.scoringGroups) {
-                groupedScoringGroupNumbers.merge(scoringGroup.scoringGroupNumber, 1, Integer::sum);
-            }
+        for (ScoringGroupDTO scoringGroup : allScoringGroups) {
+            groupedScoringGroupNumbers.merge(scoringGroup.scoringGroupNumber, 1, Integer::sum);
         }
         for (Map.Entry<Integer, Integer> groupedScoringGroup : groupedScoringGroupNumbers.entrySet()) {
             if (groupedScoringGroup.getValue() > 1) {
@@ -960,6 +979,12 @@ public final class DtoValidator {
         }
         if (dto.roundNumber <= 0) {
             messages.add("RoundNumber (" + dto.roundNumber + ") must be greater than zero.");
+        }
+        if (dto.hour < 0 || dto.hour > 23) {
+            messages.add("Invalid Hour (" + dto.hour + "). Valid values are 0 to 23.");
+        }
+        if (dto.minute < 0 || dto.minute > 59) {
+            messages.add("Invalid Minute (" + dto.minute + "). Valid values are 0 to 59.");
         }
         if (dto.status <= 0 || dto.status > 4) {
             messages.add("Invalide Status:(" + dto.status + "). Valid values are 1,2,3 or 4.");
