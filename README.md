@@ -23,7 +23,7 @@ clients speak an identical protocol.
 <dependency>
   <groupId>nl.bridgemate</groupId>
   <artifactId>bridgemate-dataconnector-client</artifactId>
-  <version>1.2.2</version>
+  <version>1.2.3</version>
 </dependency>
 ```
 
